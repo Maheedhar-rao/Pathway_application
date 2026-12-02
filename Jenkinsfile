@@ -20,8 +20,20 @@ pipeline {
         stage('Setup') {
             steps {
                 echo 'Setting up Python environment...'
+                // reportlab 5 needs Python 3.10+, and macOS's own python3 is
+                // 3.9. Jenkins runs under launchd, whose PATH may not include
+                // Homebrew, so look there explicitly.
                 sh '''
-                    python3 -m venv ${VENV_DIR}
+                    PY=""
+                    for c in python3.12 python3.11 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3.11 python3; do
+                        if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+                            PY="$c"; break
+                        fi
+                    done
+                    [ -n "$PY" ] || { echo "No Python 3.10+ found on this agent"; exit 1; }
+                    echo "Using $PY ($("$PY" --version))"
+                    rm -rf ${VENV_DIR}
+                    "$PY" -m venv ${VENV_DIR}
                     . ${VENV_DIR}/bin/activate
                     pip install --quiet --upgrade pip
                     pip install --quiet -r requirements.txt -r requirements-dev.txt
@@ -92,8 +104,8 @@ pipeline {
                 echo 'Running security scan (advisory)...'
                 sh '''
                     . ${VENV_DIR}/bin/activate
-                    bandit app.py -r tools/ -f json -o bandit-report.json || true
-                    bandit app.py -r tools/ -ll || true
+                    bandit -r app.py tools/ -f json -o bandit-report.json || true
+                    bandit -r app.py tools/ -ll || true
                 '''
             }
         }
