@@ -15,8 +15,6 @@ tzdata
 # rules -- edit them there, not here.
 #
 # Tarball, NOT git+https: pip shells out to the git binary for a git+ URL and
-# the Railway build image has none, so a git+ pin fails the build. The
-# /archive/refs/tags/<tag>.tar.gz form installs over plain HTTPS and pins the
-# exact released ruleset.
-pathway-naics @ https://github.com/Maheedhar-rao/pathway-naics/archive/refs/tags/v0.3.0.tar.gz
+# the Railway build image has none. Plain HTTPS needs nothing extra.
+pathway-naics @ https://github.com/Maheedhar-rao/pathway-naics/archive/refs/heads/main.tar.gz
 pillow-heif>=0.18   # HEIC (iPhone) photos of bank statements -> PDF
