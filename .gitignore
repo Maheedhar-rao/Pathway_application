@@ -4,3 +4,9 @@ __pycache__/
 *.pyc
 .DS_Store
 uploads/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+test-results.xml
+bandit-report.json
