@@ -556,11 +556,14 @@ app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB upload cap
 # of these script styles is their signature. (style name, CSS family the form
 # previews with, font file the PDF draws with) -- the form and the PDF use the
 # same files in static/fonts, so what the applicant picks is what gets printed.
-# The first entry is the default. All three are SIL Open Font License.
+# The first entry is the default. All four are SIL Open Font License.
+# Same four, same order and default as Paradise (Statements/signature_fonts.py),
+# which draws CrocSign, PSF and the lender copy of this PDF: keep them in step.
 SIGNATURE_FONTS = [
-    ("Great Vibes", "Sig Great Vibes", "GreatVibes-Regular.ttf"),
-    ("Allura",      "Sig Allura",      "Allura-Regular.ttf"),
-    ("Sacramento",  "Sig Sacramento",  "Sacramento-Regular.ttf"),
+    ("Dancing Script", "Sig Dancing Script", "DancingScript-Regular.ttf"),
+    ("Allura",         "Sig Allura",         "Allura-Regular.ttf"),
+    ("Great Vibes",    "Sig Great Vibes",    "GreatVibes-Regular.ttf"),
+    ("Sacramento",     "Sig Sacramento",     "Sacramento-Regular.ttf"),
 ]
 SIGNATURE_FONT_NAMES = [f[0] for f in SIGNATURE_FONTS]
 app.jinja_env.globals["SIGNATURE_FONTS"] = [(f[0], f[1]) for f in SIGNATURE_FONTS]
