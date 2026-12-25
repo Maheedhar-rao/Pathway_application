@@ -197,7 +197,7 @@ PLAID_BASE_URL = {
 # Lenders ask for four months. Five months back means four *closed* monthly
 # statements even early in the month, before the current one is issued.
 PLAID_STATEMENT_DAYS = 155
-PLAID_ASSET_DAYS = 120
+PLAID_ASSET_DAYS = 180
 
 # Not "plaid_items": that name is taken in this Supabase project by Paradise's
 # hosted-link flow (keyed by plaid_requests.request_id), and
