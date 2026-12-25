@@ -197,7 +197,7 @@ PLAID_BASE_URL = {
 # Lenders ask for four months. Five months back means four *closed* monthly
 # statements even early in the month, before the current one is issued.
 PLAID_STATEMENT_DAYS = 155
-PLAID_ASSET_DAYS = 120
+PLAID_ASSET_DAYS = 180
 
 # Not "plaid_items": that name is taken in this Supabase project by Paradise's
 # hosted-link flow (keyed by plaid_requests.request_id), and
@@ -3688,6 +3688,29 @@ def plaid_exit():
     return jsonify(ok=True)
 
 
+def _plaid_report_user(sid: int) -> dict:
+    """The merchant details Plaid prints under "Borrower Information" on the
+    Asset Report. The SSN is left out on purpose. Details are a nicety: if they
+    can't be loaded, the report is still requested without them."""
+    user = {"client_user_id": f"application-{sid}"}
+    try:
+        rows = sb.table("applications").select("payload").eq("id", sid).limit(1).execute().data or []
+        form = (rows[0].get("payload") if rows else None) or {}
+        for field, key in (("first_name", "owner_0_first"), ("last_name", "owner_0_last"),
+                           ("email", "owner_0_email")):
+            value = str(form.get(key) or "").strip()
+            if value:
+                user[field] = value
+        digits = re.sub(r"\D", "", str(form.get("owner_0_mobile") or ""))
+        if len(digits) == 11 and digits.startswith("1"):
+            digits = digits[1:]
+        if len(digits) == 10:
+            user["phone_number"] = "+1" + digits
+    except Exception as exc:
+        log.warning("Merchant details for the asset report of %s not loaded: %s", sid, exc)
+    return user
+
+
 def _plaid_collect(sid: int, plaid_item_row: int, access_token: str) -> None:
     """Background: pull statement PDFs and an Asset Report for a new Item, file
     them as application documents, and email them to the team like an upload.
@@ -3742,7 +3765,8 @@ def _plaid_collect(sid: int, plaid_item_row: int, access_token: str) -> None:
         created = plaid_post("/asset_report/create", {
             "access_tokens": [access_token],
             "days_requested": PLAID_ASSET_DAYS,
-            "options": {"client_report_id": f"application-{sid}"},
+            "options": {"client_report_id": f"application-{sid}",
+                        "user": _plaid_report_user(sid)},
         })
         token = created["asset_report_token"]
         for _ in range(40):      # ~10 minutes
