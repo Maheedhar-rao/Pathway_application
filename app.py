@@ -3943,8 +3943,9 @@ def _get_uploaded_doc_types(sid: int) -> set:
 
 
 def _email_docs_reminder(sid: int, to_email: str, business_name: str,
-                         missing: list[str]) -> bool:
-    """Send the applicant a reminder listing which documents are still needed."""
+                         missing: list[str], bank_connected: bool = False) -> bool:
+    """Send the applicant a reminder listing which documents are still needed.
+    bank_connected: their bank is connected but gives us no statement PDFs."""
     if not to_email or "@" not in to_email:
         return False
 
@@ -3952,7 +3953,11 @@ def _email_docs_reminder(sid: int, to_email: str, business_name: str,
     link = url_for("resume_application", token=token, _external=True)
 
     labels = {
-        "bank_statement": ("4 months of business bank statements (PDF) — or connect "
+        "bank_statement": ("4 months of business bank statements (PDF). Thank you for connecting "
+                           "your bank; that connection doesn't include statement PDFs, so please "
+                           "reply to this email with them attached"
+                           if bank_connected else
+                           "4 months of business bank statements (PDF) — or connect "
                            "your bank securely through the link below and we'll fetch them"
                            if PLAID_ENABLED else
                            "4 months of business bank statements (PDF)"),
@@ -4055,11 +4060,8 @@ def api_remind_docs(sid: int):
         return jsonify({"error": "No valid email — provide one in the override field."}), 400
 
     uploaded = _get_uploaded_doc_types(sid)
-    # A Plaid Asset Report stands in for statements from a bank that can't
-    # produce statement PDFs; asking that applicant for PDFs anyway would be
-    # asking for something they have already given.
-    if "asset_report" in uploaded:
-        uploaded.add("bank_statement")
+    # An Asset Report is not a bank statement: funders need the PDFs. The email
+    # says why we ask someone who has already connected their bank.
     all_types = ["bank_statement", "voided_check", "id_doc"]
     missing = [d for d in all_types if d not in uploaded]
 
@@ -4070,6 +4072,7 @@ def api_remind_docs(sid: int):
         sid, to_email,
         business_name=row.get("business_legal_name") or "",
         missing=missing,
+        bank_connected="asset_report" in uploaded,
     )
     if not ok:
         return jsonify({"error": "Failed to send email (check provider config)."}), 500
