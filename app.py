@@ -26,6 +26,7 @@ from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.application import MIMEApplication
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from io import BytesIO
@@ -3814,6 +3815,46 @@ def _plaid_collect(sid: int, plaid_item_row: int, access_token: str) -> None:
                        "statements": statements_count, "asset_report": asset_ready})
 
     _queue_docs_email(sid, paths)
+
+
+# Underwriters Paradise shows which bank connections still work. This app holds
+# the keys to its own connections, so Paradise asks here: a request signed with
+# PLAID_NEXT_SECRET (its own salt, two minutes), answered with Plaid's verdict
+# per connection and never a token.
+PLAID_STATUS_MAX_AGE_SECONDS = 120
+
+
+def _plaid_connection_status(row: dict) -> dict:
+    access_token = decrypt_idiq_password(row.get("access_token_encrypted"))
+    if not access_token:
+        return {"checked": False, "error_code": "UNREADABLE_TOKEN"}
+    try:
+        item = plaid_post("/item/get", {"access_token": access_token}, timeout=10).get("item") or {}
+    except PlaidError as exc:
+        return {"checked": False, "error_code": exc.code}
+    return {"checked": True, "error_code": (item.get("error") or {}).get("error_code")}
+
+
+@app.route("/api/plaid/connection-status", methods=["POST"])
+@csrf.exempt
+def api_plaid_connection_status():
+    secret = os.environ.get("PLAID_NEXT_SECRET", "").strip()
+    if not (PLAID_ENABLED and secret):
+        return jsonify({"error": "Not configured."}), 503
+    token = (request.get_json(silent=True) or {}).get("token")
+    try:
+        data = URLSafeTimedSerializer(secret, salt="plaid-status-v1").loads(
+            token if isinstance(token, str) else "", max_age=PLAID_STATUS_MAX_AGE_SECONDS)
+        ids = [int(i) for i in data["connections"]][:500]
+    except (BadSignature, KeyError, TypeError, ValueError):
+        return jsonify({"error": "Forbidden"}), 403
+    rows = []
+    for i in range(0, len(ids), 100):
+        rows += (sb.table(PLAID_ITEMS_TABLE).select("id, access_token_encrypted")
+                   .in_("id", ids[i:i + 100]).execute().data) or []
+    with ThreadPoolExecutor(8) as pool:
+        found = list(pool.map(_plaid_connection_status, rows))
+    return jsonify({"connections": {str(r["id"]): f for r, f in zip(rows, found)}})
 
 
 def _plaid_items_for(app_ids: list) -> dict:
